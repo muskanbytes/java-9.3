@@ -1,0 +1,145 @@
+import jakarta.persistence.*;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.Transaction;
+import org.hibernate.cfg.Configuration;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.annotation.Transactional;
+
+@Entity
+@Table(name = "accounts")
+class Account {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private int id;
+    @Column(name = "name")
+    private String name;
+    @Column(name = "balance")
+    private double balance;
+    public int getId() {
+        return id;
+    }
+    public void setId(int id) {
+        this.id = id;
+    }
+    public String getName() {
+        return name;
+    }
+    public void setName(String name) {
+        this.name = name;
+    }
+    public double getBalance() {
+        return balance;
+    }
+    public void setBalance(double balance) {
+        this.balance = balance;
+    }
+}
+
+@Entity
+@Table(name = "transactions")
+class TransactionRecord {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private int id;
+    @Column(name = "from_account")
+    private String fromAccount;
+    @Column(name = "to_account")
+    private String toAccount;
+    @Column(name = "amount")
+    private double amount;
+    public int getId() {
+        return id;
+    }
+    public void setId(int id) {
+        this.id = id;
+    }
+    public String getFromAccount() {
+        return fromAccount;
+    }
+    public void setFromAccount(String fromAccount) {
+        this.fromAccount = fromAccount;
+    }
+    public String getToAccount() {
+        return toAccount;
+    }
+    public void setToAccount(String toAccount) {
+        this.toAccount = toAccount;
+    }
+    public double getAmount() {
+        return amount;
+    }
+    public void setAmount(double amount) {
+        this.amount = amount;
+    }
+}
+
+@Repository
+class AccountDAO {
+    @Autowired
+    private SessionFactory sessionFactory;
+    public Account getAccount(int id) {
+        Session session = sessionFactory.getCurrentSession();
+        return session.get(Account.class, id);
+    }
+    public void updateAccount(Account account) {
+        Session session = sessionFactory.getCurrentSession();
+        session.update(account);
+    }
+    public void saveTransaction(TransactionRecord tr) {
+        Session session = sessionFactory.getCurrentSession();
+        session.save(tr);
+    }
+}
+
+@Service
+class BankService {
+    @Autowired
+    private AccountDAO accountDAO;
+
+    @Transactional
+    public void transferMoney(int fromId, int toId, double amount) {
+        Account from = accountDAO.getAccount(fromId);
+        Account to = accountDAO.getAccount(toId);
+        if (from.getBalance() < amount) throw new RuntimeException("Insufficient balance");
+        from.setBalance(from.getBalance() - amount);
+        to.setBalance(to.getBalance() + amount);
+        accountDAO.updateAccount(from);
+        accountDAO.updateAccount(to);
+        TransactionRecord tr = new TransactionRecord();
+        tr.setFromAccount(from.getName());
+        tr.setToAccount(to.getName());
+        tr.setAmount(amount);
+        accountDAO.saveTransaction(tr);
+    }
+}
+
+@Configuration
+@ComponentScan(basePackages = "com.example")
+@EnableTransactionManagement
+class AppConfig {
+    @Bean
+    public SessionFactory sessionFactory() {
+        return new Configuration().configure("hibernate.cfg.xml")
+                .addAnnotatedClass(Account.class)
+                .addAnnotatedClass(TransactionRecord.class)
+                .buildSessionFactory();
+    }
+    @Bean
+    public org.springframework.orm.hibernate5.HibernateTransactionManager transactionManager(SessionFactory sessionFactory) {
+        return new org.springframework.orm.hibernate5.HibernateTransactionManager(sessionFactory);
+    }
+}
+
+public class MainApp {
+    public static void main(String[] args) {
+        AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(AppConfig.class);
+        BankService service = context.getBean(BankService.class);
+        service.transferMoney(1, 2, 500.0);
+        context.close();
+    }
+}
